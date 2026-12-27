@@ -1,0 +1,62 @@
+# RESTgym API manifest
+manifest_version: 1
+
+id: apicurio-registry
+name: Apicurio Registry
+version: "3.3.3"                  # quarkus-app built from the 3.3.3 tag
+description: Registry of schemas and API designs (Avro, Protobuf, JSON Schema, OpenAPI, AsyncAPI, ...), with groups, artifacts, versions, branches, rules and contracts, tested through its v3 REST API.
+domain: software-engineering
+license: Apache-2.0
+repository: https://github.com/Apicurio/apicurio-registry
+technology:
+  language: java
+  framework: Quarkus              # 3.33.3.1
+  database: H2                    # in-memory (Apicurio's default SQL storage)
+
+original_specification:           # OpenAPI 3.0.3, written by the authors: common/src/main/resources/META-INF/openapi.json at the 3.3.3 tag
+  version: "3.0"
+  format: json
+  origin: manual
+  created_by: Apicurio Registry developers
+  file: original/apicurio-registry-openapi.json
+  source: https://github.com/Apicurio/apicurio-registry/blob/688e5b50216080b391cff4918fc83d3312115620/common/src/main/resources/META-INF/openapi.json
+
+authentication: none
+
+# 5XX responses are {"detail": "<exception>: <message>", "title", "status", "name"}: the detail tells failures apart.
+# Only the values sent by the tools are replaced (unknown artifact types and enum values, references, the values in
+# foreign keys, unique indexes and too long columns, label keys, base64 characters and bytes, the characters and tokens
+# of invalid JSON and the value of a type that cannot be built from it, true and false, media types that cannot be
+# parsed, the sort column and direction in SQL statements, UUIDs, numbers). The conditions of a WHERE clause are
+# replaced too: Apicurio builds them from the filters sent, so each combination sent would be a different statement.
+# Any other difference, such as the SQL statement (its tables and query) or the type of the value sent, makes a
+# different failure.
+# Threshold: it groups the failures correctly according to our manual checks, both on the code and on past runs, and
+# lets new messages form other groups. It is just above the highest similarity between two different failures, 0.954
+# (the same invalid paging value for "result OFFSET" or "result FETCH")
+server_errors:
+  similarity_threshold: 0.96
+  preprocessing:
+    - json_fields: {fields: [detail]}
+    - replace: {pattern: '(?s)(No such artifact type provider:).*', with: '\1 <value>'}
+    - replace: {pattern: '(?s)(No enum constant (?:[a-z][\w$]*\.)+[A-Z][\w$]*)\..*', with: '\1.<value>'}
+    - replace: {pattern: '(?s)(Invalid reference: ArtifactReferenceDto)\(.*', with: '\1(<value>)'}
+    - replace: {pattern: '(?s)ArtifactReferenceDto\(.*?\)', with: 'ArtifactReferenceDto(<value>)'}
+    - replace: {pattern: '(?s)(REFERENCES [\w.]+\([\w, ]+\)) \(.*?\)"(?=; SQL statement:)', with: '\1 (<value>)"'}
+    - replace: {pattern: '(?s)(Value too long for column "[^"]*"): ".*?\(\d+\)"', with: '\1: <value>'}
+    - replace: {pattern: '(?s)(Unique index or primary key violation: "[^"]*?) VALUES .*?";', with: '\1";'}
+    - replace: {pattern: '(?s)(Referential integrity constraint violation: "[^"]*\() .*?\)"', with: '\1<value>)"'}
+    - replace: {pattern: '(?s)( ORDER BY ).*?\b(?:asc|desc)\b', with: '\1<value> <value>'}
+    - replace: {pattern: '(?s)(SQL statement:.*?\s(?i:where)\s).*?(?=\s(?i:order by|group by|limit)\s|\s\[\d+-\d+\]|$)', with: '\1<conditions>'}
+    - replace: {pattern: '(?s)(Label key exceeds maximum length \(\d+\)):.*', with: '\1: <value>'}
+    - replace: {pattern: '(Illegal base64 character) \w+', with: '\1 <value>'}
+    - replace: {pattern: '(?s)(deserialize from [\w-]+ value) \(.*?\)(?=\s+at \[Source|$)', with: '\1 (<value>)'}
+    - replace: {pattern: 'JsonToken\.VALUE_(?:TRUE|FALSE)\b', with: 'JsonToken.VALUE_<value>'}
+    - replace: {pattern: '(?s)((?:Unexpected|Illegal(?: unquoted)?) character) \((?:''.{1,2}?'' \(code \d+(?: / 0x[0-9a-fA-F]+)?\)|\(CTRL-CHAR, code \d+\))\)', with: '\1 <value>'}
+    - replace: {pattern: '(?s)Unrecognized token ''.*?'': was expecting', with: 'Unrecognized token <value>: was expecting'}
+    - replace: {pattern: 'Non-standard token ''[^'']*''', with: 'Non-standard token <value>'}
+    - replace: {pattern: '(Invalid UTF-\d+ \w+ byte) 0x[0-9a-fA-F]+', with: '\1 <value>'}
+    - replace: {pattern: '(?s)(RESTEASY003340: Failure parsing MediaType string:).*', with: '\1 <value>'}
+    - mask: [uuids, numbers]
+    - replace: {pattern: '-<number>', with: '<number>'}
+    - replace: {pattern: '(Illegal base64 character) <number>$', with: '\1 <value>'}
